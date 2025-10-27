@@ -25,7 +25,8 @@ def polygon_to_mask(polygon: np.ndarray, resolution_wh: Tuple[int, int]) -> np.n
     return mask
 
 
-def box_iou_batch(boxes_true: np.ndarray, boxes_detection: np.ndarray) -> np.ndarray:
+def box_iou_batch(boxes_true: np.ndarray, boxes_detection: np.ndarray
+    ) ->np.ndarray:
     """
     Compute Intersection over Union (IoU) of two sets of bounding boxes -
         `boxes_true` and `boxes_detection`. Both sets
@@ -42,18 +43,45 @@ def box_iou_batch(boxes_true: np.ndarray, boxes_detection: np.ndarray) -> np.nda
             `shape = (N, M)` where `N` is number of true objects and
             `M` is number of detected objects.
     """
-
-    def box_area(box):
-        return (box[2] - box[0]) * (box[3] - box[1])
-
-    area_true = box_area(boxes_true.T)
-    area_detection = box_area(boxes_detection.T)
-
-    top_left = np.maximum(boxes_true[:, None, :2], boxes_detection[:, :2])
-    bottom_right = np.minimum(boxes_true[:, None, 2:], boxes_detection[:, 2:])
-
-    area_inter = np.prod(np.clip(bottom_right - top_left, a_min=0, a_max=None), 2)
-    return area_inter / (area_true[:, None] + area_detection - area_inter)
+    # Handle empty arrays
+    if boxes_true.shape[0] == 0 or boxes_detection.shape[0] == 0:
+        return np.zeros((boxes_true.shape[0], boxes_detection.shape[0]))
+    
+    # Extract coordinates
+    # boxes_true: (N, 4), boxes_detection: (M, 4)
+    x1_true = boxes_true[:, 0][:, np.newaxis]  # (N, 1)
+    y1_true = boxes_true[:, 1][:, np.newaxis]  # (N, 1)
+    x2_true = boxes_true[:, 2][:, np.newaxis]  # (N, 1)
+    y2_true = boxes_true[:, 3][:, np.newaxis]  # (N, 1)
+    
+    x1_det = boxes_detection[:, 0][np.newaxis, :]  # (1, M)
+    y1_det = boxes_detection[:, 1][np.newaxis, :]  # (1, M)
+    x2_det = boxes_detection[:, 2][np.newaxis, :]  # (1, M)
+    y2_det = boxes_detection[:, 3][np.newaxis, :]  # (1, M)
+    
+    # Compute intersection coordinates using broadcasting
+    # Result shapes will be (N, M)
+    x1_inter = np.maximum(x1_true, x1_det)
+    y1_inter = np.maximum(y1_true, y1_det)
+    x2_inter = np.minimum(x2_true, x2_det)
+    y2_inter = np.minimum(y2_true, y2_det)
+    
+    # Compute intersection areas
+    inter_width = np.maximum(0, x2_inter - x1_inter)
+    inter_height = np.maximum(0, y2_inter - y1_inter)
+    inter_area = inter_width * inter_height
+    
+    # Compute areas of individual boxes
+    area_true = (x2_true - x1_true) * (y2_true - y1_true)  # (N, 1)
+    area_det = (x2_det - x1_det) * (y2_det - y1_det)      # (1, M)
+    
+    # Compute union areas
+    union_area = area_true + area_det - inter_area
+    
+    # Compute IoU, avoid division by zero
+    iou = np.where(union_area > 0, inter_area / union_area, 0)
+    
+    return iou
 
 
 def non_max_suppression(

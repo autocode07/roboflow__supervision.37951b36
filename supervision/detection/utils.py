@@ -293,8 +293,6 @@ def approximate_polygon(
 
 
 def extract_ultralytics_masks(yolov8_results) -> Optional[np.ndarray]:
-    if not yolov8_results.masks:
-        return None
 
     orig_shape = yolov8_results.orig_shape
     inference_shape = tuple(yolov8_results.masks.data.shape[1:])
@@ -320,9 +318,6 @@ def extract_ultralytics_masks(yolov8_results) -> Optional[np.ndarray]:
     for i in range(masks.shape[0]):
         mask = masks[i]
         mask = mask[top:bottom, left:right]
-
-        if mask.shape != orig_shape:
-            mask = cv2.resize(mask, (orig_shape[1], orig_shape[0]))
 
         mask_maps.append(mask)
 
